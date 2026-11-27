@@ -1,0 +1,26 @@
+# dsh-python-office-tools —— Cordis 组合补丁
+#
+# 只有一个 patch 块，只 insert 自己的行，不覆盖任何已存在的行。
+#
+# config 里 pythonPath / bridgeDir / venvDir / cwd 四项刻意**留空**：
+#   · pythonPath 空 = bootstrap 自动探测 ≥3.10 的解释器（也可在此显式指定，
+#     指定后该解释器成为唯一目标，探测不再进行）；
+#   · bridgeDir 空 = 默认落在 <DSH_HOME>/py-bridge-office-tools（桥接 .py 释放目录）；
+#   · venvDir   空 = 默认落在 <DSH_HOME>/py-venv-office-tools（独立 venv，pip 只装进这里）；
+#   · cwd       刻意永远留空（真机教训：Windows 上进程 cwd 会锁住目录，
+#     落在 bridgeDir 会导致卸载时删不掉；模块查找由 PYTHONPATH 负责）。
+#
+# 任何一项留空时插件不会崩，而是 bootstrap 自动补齐 / 安静跳过 ——
+# 「还没装好」不该让 DSH 起不来。
+- insert:
+    - id: dsh-python-office-tools
+      name: 'dsh-python-office-tools'
+      displayName: Python 办公工具（dsh-python-office-tools）
+      config:
+        pythonPath: ''
+        entryModule: bridge_entry
+        bridgeDir: ''
+        venvDir: ''
+        cwd: ''
+        autoProvision: true
+        failOnStartupError: false
