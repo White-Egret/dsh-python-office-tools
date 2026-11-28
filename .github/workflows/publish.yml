@@ -1,0 +1,34 @@
+name: Publish to npm
+
+# 打 tag 的 Release 发布时触发；也可手动触发。
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write          # OIDC：npm 用它换取短期发布凭据，不需要任何长期 token
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # Trusted publishing 要求 npm CLI ≥ 11.5.1；Node 20 自带的是 npm 10.x，
+          # 所以用 Node 24，并在下一步显式升到 npm latest。
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Ensure npm supports trusted publishing
+        run: npm install -g npm@latest && npm --version
+
+      - name: Publish
+        # 不设 NODE_AUTH_TOKEN：npm 用 OIDC（id-token）换取发布凭据。
+        # --provenance 给发布附加可验证的构建溯源（需要 id-token: write，已在上方授予）。
+        run: npm publish --provenance --access public
