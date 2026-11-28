@@ -56,7 +56,7 @@ import {
 } from './lib/provision.js'
 
 const PKG_NAME = 'dsh-python-office-tools'
-const PKG_VERSION = '1.2.6'
+const PKG_VERSION = '1.2.7'
 
 /** 握手用的客户端版本。major 必须与 Python 侧 dsh_bridge.__version__ 的 major 相同，
  *  否则 runtime 以 protocol-mismatch 拒绝（-32006）。与 bundle 一致取 0.0.1。 */

@@ -1,6 +1,6 @@
 {
   "name": "dsh-python-office-tools",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "Python 能力桥接（独立插件版）：docx/pptx/xlsx 办公读写 + 三路文档转换 convert_file_to_markdown + Python 沙箱 + 环境自述，共 12 个 AI 工具；首次加载自动探测 Python ≥3.10（已装则复用，从不重装本体）、建独立 venv、从真实 PyPI 装依赖并 spawn 桥接进程；没装 Python 时按需引导安装官方 Python（可指定安装位置，安装包带缓存复用）。设置页在 Settings 的「Python 办公工具」里。卸载 = 插件页右上角红色卸载按钮：再安装时所有包（含扩展包）随 venv 自动清空重装，Python 本体卸载请走系统包管理程序。原为 White-Egret/DSH-Desktop 自带能力，现独立打包。",
   "type": "module",
   "main": "index.js",
@@ -48,6 +48,14 @@
     "pptx",
     "xlsx"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/White-Egret/dsh-python-office-tools.git"
+  },
+  "homepage": "https://github.com/White-Egret/dsh-python-office-tools#readme",
+  "bugs": {
+    "url": "https://github.com/White-Egret/dsh-python-office-tools/issues"
+  },
   "license": "MIT",
   "scripts": {
     "selftest": "node -e \"process.env.DSH_PY_BRIDGE_SELFTEST='1';import('./index.js')\"",
