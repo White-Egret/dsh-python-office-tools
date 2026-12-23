@@ -990,7 +990,8 @@ def convert_any(
         return _run_scanned_triage(out, src, local_convert)
     if kind == "structural":
         # 第五步：DeepSeek OCR 是付费引擎 —— `prefer="layout"` 的语义是免费 OXR，
-        # 永远不进付费路；auto 只有在 DSH_DEEPSEEK_OCR 开启时才走付费（默认关闭）。
+        # 永远不进付费路；auto 只有在 DSH_DEEPSEEK_OCR 开启时才走付费（默认关闭，
+        # 不产生意外花费）。关闭/失败一律回落本函数（OXR 免费兜底）。
         if prefer != "layout":
             return _run_deepseek_or_oxr(out, src, local_convert, prefer)
         return _run_structural(out, src, local_convert, prefer=prefer)
@@ -1219,36 +1220,6 @@ def _run_scanned_triage_agent(out: RouteOutcome, src: Path, local_convert) -> Ro
 # ---- 路线二：structural（DeepSeek OCR 付费优先 / OXR 免费兜底；体检不过则附页面图） ----
 
 
-    """纯扫描件的视觉分诊：渲染一页样张交回 Agent 分类（方案 A）。
-
-    交付形态与 accuracy 类似（page_images + need_agent_vision），但**不带正文**、
-    也不渲染全部页 —— 它是一道判断题，不是一次转写。判定后的下一步在
-    _SCANNED_TRIAGE_NOTE 里写给 Agent：早期印本 → prefer="accuracy" 重调；
-    现代扫描 → prefer="layout" 重调走 OXR。转写规则（_EARLY_PRINT_RULES_NOTE）
-    随本条结果一起交付 —— Agent 分类确认后手上已有规则，重调拿到全页图即可
-    开工，不需要跨调用状态。
-
-    渲染失败（pdfplumber 缺失 / 加密 / 无可渲染页）→ 退回 OXR 路并写明原因：
-    分诊是加分项，不能因为渲染坏掉就把扫描件判死刑（第四步之前的行为是直接 OXR）。
-    """
-    images = render_pages(src, max_pages=1, dpi=RENDER_DPI_DETAIL)
-    if not images:
-        out.notes.append("分诊样张渲染失败（pdfplumber 不可用、文件加密或无可渲染页），退回云端版面模型")
-        return _run_structural(out, src, local_convert, prefer="auto")
-    out.ok = True
-    out.kind = "scanned-triage"
-    out.engine = "page-images"
-    out.page_images = images
-    out.notes.append(_SCANNED_TRIAGE_NOTE)
-    # 规则随分诊一起交付：Agent 确认「早期印本」后手上已有规则，
-    # prefer="accuracy" 重调拿到全页图就能直接开工。
-    out.notes.append(_EARLY_PRINT_RULES_NOTE)
-    return out
-
-
-# ---- 路线二：structural（OXR；体检不过则附页面图给 Agent 校对） ----
-
-
 def _run_deepseek_or_oxr(
     out: RouteOutcome, src: Path, local_convert, prefer: str
 ) -> RouteOutcome:
@@ -1430,7 +1401,8 @@ def _run_accuracy(out: RouteOutcome, src: Path, local_convert) -> RouteOutcome:
     # 早期印本（2026-11-12 第三步）：附专用转写规则。放在函数最前面 ——
     # 即使后续渲染失败走了 OXR 兜底，规则也已随 note 交付（那条兜底路对
     # 早期印本同样是坏结局，规则能让 Agent 知道该去对照原图）。
-    # 只在 reason == "early-print" 时附加：普通 accuracy 不受影响。
+    # 第五步：OCR 输出信号升级（ocr-signal-upgrade）同样附规则 —— 它与
+    # early-print 命中的是同一类文献，只是信号来自 OCR 输出而非文本层。
     if out.reason in ("early-print", "ocr-signal-upgrade"):
         out.notes.append(_EARLY_PRINT_RULES_NOTE)
     dpi = RENDER_DPI_DETAIL
@@ -1861,6 +1833,106 @@ def _self_test() -> int:
         else:
             os.environ["DSH_OXR_MODE"] = old_mode
 
+    # —— 第五步：DeepSeek OCR 第四引擎（路由桩测，不联网）——
+    # 纪律：默认 off 不产生花费；layout 不进付费路；无 key/失败回落 OXR 不报错；
+    # 成本透明（note 写页数与预估花费）；OCR 输出早期印本信号升级 accuracy。
+    import deepseek_ocr_client as _dsc
+
+    _dsc_orig = (_dsc.enabled, _dsc.api_key, _dsc.parse_file)
+    try:
+        _dsc.enabled = lambda: True
+        _dsc.api_key = lambda: "stub-key"
+        _dsc.parse_file = lambda p, purpose="rich_layout_recognition": {
+            "pages": ["modern scan content with a table"], "page_count": 3, "usage": {}}
+        res = _run_deepseek_or_oxr(
+            RouteOutcome(ok=False, kind="structural"), Path("_stub_.pdf"),
+            lambda p: "兜底正文" * 12, "auto")
+        check("structural 开关on → DeepSeek", (res.ok, res.engine, res.kind),
+              (True, "deepseek-ocr", "structural"))
+        check_true("成本透明 note", any("1.5 元/千页" in n and "3 页" in n for n in res.notes))
+        # 竖排语义：竖排走 structural → DeepSeek OCR（不送视觉——bake-off 实证视觉竖排弱）
+        _dsc.parse_file = lambda p, purpose="rich_layout_recognition": {
+            "pages": ["第一章 序論"], "page_count": 2, "usage": {}}
+        res = _run_deepseek_or_oxr(
+            RouteOutcome(ok=False, kind="structural"), Path("_stub_.pdf"),
+            lambda p: "x", "auto")
+        check_true("竖排不送视觉", not res.page_images and res.engine == "deepseek-ocr")
+        # OCR 输出早期印本信号 → 升级 accuracy（附转写规则）
+        _dsc.parse_file = lambda p, purpose="rich_layout_recognition": {
+            "pages": ["quod ſit non fit ... the fit fint funt"], "page_count": 1, "usage": {}}
+        res = _run_deepseek_or_oxr(
+            RouteOutcome(ok=False, kind="structural"), Path("_stub_.pdf"),
+            lambda p: "兜底正文" * 12, "auto")
+        check("OCR 信号升级 accuracy", (res.kind, res.reason), ("accuracy", "ocr-signal-upgrade"))
+        check_true("升级附转写规则", any("ſit=sit" in n for n in res.notes))
+        # 失败回落 OXR：用桩替换 _run_structural（不真上传），验证「note 透明 + 确实走了 OXR 路」。
+        # 刻意不设 DSH_OXR_MODE=off —— 那是云端总开关，会把 DeepSeek 一起跳过，测不到回落分支。
+        def _fail(path, purpose="rich_layout_recognition"):
+            raise _dsc.OcrError("balance", "HTTP 402（余额不足）")
+
+        _dsc.parse_file = _fail
+        _orig_structural = globals()["_run_structural"]
+        _captured = {}
+
+        def _fake_structural(o, s, lc, prefer="auto"):
+            _captured["called"] = True
+            o.ok = True
+            o.engine = "oxr"
+            o.degraded = True
+            return o
+
+        globals()["_run_structural"] = _fake_structural
+        try:
+            res = _run_deepseek_or_oxr(
+                RouteOutcome(ok=False, kind="structural"), Path("_stub_.pdf"),
+                lambda p: "回落正文" * 12, "auto")
+            check("OCR 失败回落 OXR", (res.ok, res.engine, res.degraded), (True, "oxr", True))
+            check_true("回落原因透明", any("DeepSeek OCR 不可用" in n for n in res.notes))
+            check_true("回落确实走了 OXR 编排", bool(_captured.get("called")))
+        finally:
+            globals()["_run_structural"] = _orig_structural
+        # 开关 off → 根本不进付费路（auto 不产生意外花费）
+        _dsc.enabled = lambda: False
+        old_mode = os.environ.get("DSH_OXR_MODE")
+        try:
+            os.environ["DSH_OXR_MODE"] = "off"
+            res = _run_deepseek_or_oxr(
+                RouteOutcome(ok=False, kind="structural"), Path("_stub_.pdf"),
+                lambda p: "开关关闭回落正文" * 12, "auto")
+            check("开关 off → OXR 路", (res.ok, res.engine, res.degraded),
+                  (True, "markitdown-fallback", True))
+        finally:
+            if old_mode is None:
+                os.environ.pop("DSH_OXR_MODE", None)
+            else:
+                os.environ["DSH_OXR_MODE"] = old_mode
+
+        # scanned-triage 分流：开关 on → OCR 直跑（无信号交付 / 有信号升级）
+        _dsc.enabled = lambda: True
+        _dsc.parse_file = lambda p, purpose="rich_layout_recognition": {
+            "pages": ["modern scan text ok"], "page_count": 1, "usage": {}}
+        res = _run_scanned_triage(
+            RouteOutcome(ok=False, kind="scanned-triage"), Path("_stub_.pdf"), lambda p: "x")
+        check("triage 开关on → OCR 直跑", (res.ok, res.engine, res.kind),
+              (True, "deepseek-ocr", "structural"))
+        _dsc.parse_file = lambda p, purpose="rich_layout_recognition": {
+            "pages": ["ſiglo ſed ..."], "page_count": 1, "usage": {}}
+        res = _run_scanned_triage(
+            RouteOutcome(ok=False, kind="scanned-triage"), Path("_stub_.pdf"), lambda p: "x")
+        check("triage OCR 信号升级", (res.kind, res.reason), ("accuracy", "ocr-signal-upgrade"))
+        # 开关 off（默认）→ Agent 分诊（第四步现状回归；开关默认关闭时不产生花费）
+        _dsc.enabled = lambda: False
+        _orig_render = globals()["render_pages"]
+        globals()["render_pages"] = lambda src, max_pages=10, dpi=150: ["C:\\fake\\p1.png"]
+        try:
+            res = _run_scanned_triage(
+                RouteOutcome(ok=False, kind="scanned-triage"), Path("_stub_.pdf"), lambda p: "x")
+            check("triage 开关off → Agent 分诊", (res.ok, res.engine), (True, "page-images"))
+        finally:
+            globals()["render_pages"] = _orig_render
+    finally:
+        _dsc.enabled, _dsc.api_key, _dsc.parse_file = _dsc_orig
+
     # normalize_prefer
     check("prefer 大小写", normalize_prefer("  ACCURACY "), "accuracy")
     check("prefer 空值", normalize_prefer(None), "auto")
@@ -1949,7 +2021,7 @@ def _self_test() -> int:
 
     # 兄弟模块的纯函数（同样是断网可跑的自测；markitdown_tools 只测纯函数，
     # 不会触发 import markitdown / numpy —— import 发生在 _converter() 里）
-    for module_name in ("oxr_client", "markitdown_tools"):
+    for module_name in ("oxr_client", "markitdown_tools", "deepseek_ocr_client"):
         try:
             mod = __import__(module_name)
         except Exception as exc:  # noqa: BLE001
@@ -1970,7 +2042,7 @@ def _self_test() -> int:
         for f in failures:
             print(f"     {f}")
         return 1
-    print("OK   doc_route / oxr_client / markitdown_tools 纯函数自测全部通过（含页面图 TTL 清理）")
+    print("OK   doc_route / oxr_client / markitdown_tools / deepseek_ocr_client 纯函数自测全部通过（含页面图 TTL 清理）")
     return 0
 
 

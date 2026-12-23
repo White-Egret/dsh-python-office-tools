@@ -10,6 +10,8 @@ English version: [README.en.md](./README.en.md)
 
 12 个工具：`convert_file_to_markdown`（三路路由）、`convert_files_to_markdown`（批量，仅本地引擎）、`markitdown_capabilities`、`read_docx_text` / `generate_word_report`、`read_pptx_outline` / `add_resized_image_to_pptx`、`read_excel_data` / `create_styled_excel`、`execute_python_sandbox`（受限沙箱）、`get_python_environment_info` / `describe_python_capabilities`。
 
+**沙箱边界**（`execute_python_sandbox`）：禁止导入 os / sys / subprocess / socket / io / pathlib 等系统、网络与路径模块（`SandboxImportBlocked`）；eval / exec / compile 已移除，`__import__` 为只按白名单放行的版本。**内置 `open` 与白名单文档库可以按路径读写文件 —— 沙箱不是文件权限边界**（文件权限归 DSH 自己的沙箱/审批层）。
+
 三路转换：**fast**（本地 anydoc 优先、markitdown 兜底，DOCX/CSV/干净文本层 PDF/LaTeX）→ **structural**（云端引擎：付费 DeepSeek OCR 可选，免费 OXR 兜底，双栏/表格/试卷类）→ **accuracy**（页面渲染成图交 Agent 读，逐字引用/早期印本/手写）。竖排与 OCR 藏字自动识别；早期印本自动转 accuracy 附转写规则。
 
 ## DeepSeek OCR（付费第四引擎，默认关闭）
@@ -31,7 +33,13 @@ English version: [README.en.md](./README.en.md)
 dsh plugin --profile <name> add <目录|tarball|包名>
 ```
 
-### 从 GitHub 安装（推荐）
+### 从 npm 安装（推荐）
+
+```sh
+dsh plugin --profile <name> add dsh-python-office-tools
+```
+
+### 从 GitHub 安装
 
 本仓库即插件本体，DSH 支持直接从 Git 仓库安装（钉 commit 更稳，避免分支移动导致装到不同代码）：
 
@@ -48,10 +56,10 @@ dsh plugin --profile <name> add github:White-Egret/dsh-python-office-tools
 Releases 页提供打包好的 `.tgz`（等价于 `npm pack` 的产物）：
 
 ```sh
-dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.6.tgz
+dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.8.tgz
 ```
 
-> 仓库当前为 **private**：Git 仓库安装方式需要先有该仓库的读权限（自己的账号或被授权的协作者）；对外部用户请用 tarball 或 npm 包。
+> 仓库为 **public**：Git 仓库安装方式对所有人开放；也可以直接用上面的 npm 安装方式（省去手动下载）。
 
 ### 从本地目录安装（开发用）
 

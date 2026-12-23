@@ -10,6 +10,8 @@ Bridges a local Python environment into 12 AI tools for the DeepSeek Harness (DS
 
 12 tools: `convert_file_to_markdown` (three-route engine), `convert_files_to_markdown` (batch, local engines only), `markitdown_capabilities`, `read_docx_text` / `generate_word_report`, `read_pptx_outline` / `add_resized_image_to_pptx`, `read_excel_data` / `create_styled_excel`, `execute_python_sandbox` (restricted sandbox), `get_python_environment_info` / `describe_python_capabilities`.
 
+**Sandbox boundaries** (`execute_python_sandbox`): imports of os / sys / subprocess / socket / io / pathlib and other system, network and path modules are blocked (`SandboxImportBlocked`); eval / exec / compile are removed and `__import__` is a whitelist-guarded importer. **The built-in `open` and the whitelisted document libraries can read and write files by path — the sandbox is not a file-permission boundary** (file permissions belong to DSH's own sandbox/approval layer).
+
 Three conversion routes: **fast** (local anydoc preferred, markitdown fallback — DOCX/CSV/clean text-layer PDF/LaTeX) → **structural** (cloud engines: optional paid DeepSeek OCR, free OXR fallback — two-column/table/exam-sheet documents) → **accuracy** (pages rendered to images, read by the agent — verbatim quotes, early printed books, handwriting). Vertical text and OCR-hidden text layers are detected automatically; early prints route to accuracy with transcription rules.
 
 ## DeepSeek OCR (paid fourth engine, off by default)
@@ -31,7 +33,13 @@ Prerequisite: **Python ≥ 3.10** — an existing interpreter is reused (never r
 dsh plugin --profile <name> add <dir|tarball|package-name>
 ```
 
-### Install from GitHub (recommended)
+### Install from npm (recommended)
+
+```sh
+dsh plugin --profile <name> add dsh-python-office-tools
+```
+
+### Install from GitHub
 
 This repository *is* the plugin; DSH can install bundles straight from a Git repository (pin a commit for reproducibility, so a moving branch can never change what you get):
 
@@ -48,10 +56,10 @@ dsh plugin --profile <name> add github:White-Egret/dsh-python-office-tools
 The Releases page ships a packed `.tgz` (equivalent to the `npm pack` output):
 
 ```sh
-dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.6.tgz
+dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.8.tgz
 ```
 
-> This repository is currently **private**: installing from Git requires read access to it (your own account, or a collaborator). For outside users use the tarball or the npm package.
+> The repository is **public**: installing from Git is open to everyone; you can also use the npm install above and skip the manual download.
 
 ### Install from a local directory (development)
 
