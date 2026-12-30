@@ -56,7 +56,7 @@ dsh plugin --profile <name> add github:White-Egret/dsh-python-office-tools
 The Releases page ships a packed `.tgz` (equivalent to the `npm pack` output):
 
 ```sh
-dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.8.tgz
+dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.9.tgz
 ```
 
 > The repository is **public**: installing from Git is open to everyone; you can also use the npm install above and skip the manual download.

@@ -56,7 +56,7 @@ dsh plugin --profile <name> add github:White-Egret/dsh-python-office-tools
 Releases 页提供打包好的 `.tgz`（等价于 `npm pack` 的产物）：
 
 ```sh
-dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.8.tgz
+dsh plugin --profile <name> add ./dsh-python-office-tools-1.2.9.tgz
 ```
 
 > 仓库为 **public**：Git 仓库安装方式对所有人开放；也可以直接用上面的 npm 安装方式（省去手动下载）。
